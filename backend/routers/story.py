@@ -11,6 +11,8 @@ from models.story import Story, StoryNode
 from models.job import StoryJob
 from schemas.story import CreateStryReq, CompleteStoryNodeRes, CompleteStryRes, StoryOptScma
 from schemas.job import StoryJobRes
+from core.story_gen import StoryGen
+
 
 
 router = APIRouter(
@@ -28,7 +30,7 @@ def get_session_id(session_id: Optional[str] = Cookie(None)):
 
 @router.post("/create", response_model=StoryJobRes)
 def create_story(
-    resquest: CreateStryReq,
+    request: CreateStryReq,
     background_task: BackgroundTasks,
     response: Response,
     session_id: str = Depends(get_session_id),
@@ -42,7 +44,7 @@ def create_story(
     job = StoryJob(
         job_id= job_id,
         session_id= session_id,
-        theme= resquest.theme,
+        theme= request.theme,
         status="pending",
         created_at=datetime.now(),
         completed_at=datetime.now()
@@ -53,7 +55,7 @@ def create_story(
     background_task.add_task(
         generate_story_task,
         job_id = job_id,
-        theme = resquest.theme,
+        theme = request.theme,
         session_id= session_id
     )
 
@@ -73,10 +75,11 @@ def generate_story_task(job_id:str, theme: str, session_id: str):
         
         try:
             job.status ="processing"
-            
-            story = {}
+            db.commit()
 
-            job.story_id = 1
+            story = StoryGen.gen_story(db, session_id, theme)
+            
+            job.story_id = story.id
             job.status = "complete"
             job.completed_at = datetime.now()
             db.commit()
@@ -93,7 +96,7 @@ def generate_story_task(job_id:str, theme: str, session_id: str):
 
 @router.get("/{story_id}/complete", response_model=CompleteStryRes)
 def get_complete_story(story_id: int, db: Session= Depends(get_db)):
-    """Retreive the story from the Database"""
+    """Retrieve the story from the Database"""
     story= db.query(Story).filter(Story.id == story_id).first()
 
     if not story:

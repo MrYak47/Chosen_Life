@@ -21,7 +21,3 @@ class StoryJob(Base):
 
 
 
-
-
-
-
